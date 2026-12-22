@@ -1,25 +1,48 @@
-# QR Attend (Supabase)
-1. In Supabase, open SQL Editor and run supabase.sql once. It only creates new qa_ tables.
-2. Create a file named .env (never commit or share it):
+# QR Attendance System (Supabase + Vercel)
 
-       SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-       SUPABASE_SECRET_KEY=your secret (or service_role) key
-       ADMIN_PASSWORD=choose-a-long-one
+This project contains two portals on one deployment:
 
-3. With Node 22.9+: `npm install`, then `npm start`.
+- `/` — Participant Portal: self-registration, QR generation/download, and private attendance history.
+- `/staff` — Staff & Admin Portal: shared username/password login. Staff can scan QR codes. Admins can also manage participants, staff accounts, attendance records, exports, and activity logs.
 
-Admin: http://localhost:3000/admin (username `admin`). Scanner: http://localhost:3000/scan
-Add scanner names and persons in /admin. Phones need HTTPS for the camera; when hosted, also set NODE_ENV=production.
-A scanner name locks to the first device that signs in; "Reset device" frees it.
+## 1. Supabase setup
 
-## Deploy to Vercel
-1. Run supabase.sql in Supabase and push this folder to GitHub.
-2. In Vercel, add a new project and import the repository.
-3. Under Environment Variables add SUPABASE_URL, SUPABASE_SECRET_KEY and ADMIN_PASSWORD, then deploy.
-4. Open https://YOUR-APP.vercel.app/admin and /scan.
+1. Open your Supabase project → SQL Editor.
+2. Run the updated `supabase.sql` file.
+3. Keep the existing `qa_` attendance tables. The SQL adds `qa_users`, `qa_participant_accounts`, and any missing participant columns; it does not drop existing attendance data.
+4. In Supabase Project Settings → API, copy the Project URL and the **Secret/service-role key**. Never put this key in browser JavaScript or commit it to GitHub.
 
+## 2. Environment variables
 
-## QR code display update
-After registering a person in Admin → Persons, their QR code is displayed directly in the Persons table. Use **Download QR** to save it or click the QR image to open it for printing. The home page (`/`) now links to the Admin Dashboard and Scanner.
+Set these in Vercel → Project → Settings → Environment Variables:
 
-After uploading these updated files to GitHub, Vercel should deploy the new version automatically. Keep the existing Vercel environment variables. Run `supabase.sql` only if the `qa_` tables have not already been created.
+- `SUPABASE_URL` — your Supabase project URL
+- `SUPABASE_SECRET_KEY` — Supabase secret/service-role key (server-side only)
+- `ADMIN_USERNAME` — initial administrator username (example: `admin`)
+- `ADMIN_PASSWORD` — initial administrator password (use a long unique password)
+
+The initial administrator account is created automatically when the app starts. Existing deployments using `ADMIN_PASSWORD` should also set `ADMIN_USERNAME` or use `admin`.
+
+## 3. Deploy to Vercel
+
+1. Upload/push this project folder to GitHub.
+2. Import the repository in Vercel.
+3. Add the environment variables above.
+4. Deploy. The supplied `vercel.json` routes requests through `api/index.js`.
+5. Open `/` for participants and `/staff` for staff/admins.
+
+For local development, use Node.js 22.9 or newer, run `npm install`, set the same variables in `.env`, then run `npm start`.
+
+## Roles
+
+- `staff`: can sign in and use the QR scanner. Cannot open administrative APIs.
+- `admin`: can use the scanner and all management pages/APIs.
+- Only admins can create staff/admin accounts. Passwords are stored as salted scrypt hashes.
+- Participants register with email/password. Their QR code and attendance history are available only after participant login.
+
+## Important security notes
+
+- Use a strong `ADMIN_PASSWORD`; do not share the Supabase secret/service-role key.
+- Enable HTTPS in production (Vercel provides it). Camera access requires HTTPS.
+- Participant self-registration is public. If registration should be restricted to an event, add an invitation code or approval workflow before publishing the link.
+- Back up your Supabase database before applying schema changes to a live system.

@@ -1,78 +1,55 @@
 const express=require('express'),crypto=require('crypto'),QR=require('qrcode'),{createClient}=require('@supabase/supabase-js');
 const fs=require('fs'),path=require('path');
-const pages={'/admin':fs.readFileSync(path.join(__dirname,'views/admin.html'),'utf8'),'/scan':fs.readFileSync(path.join(__dirname,'views/scan.html'),'utf8')};
 const sb=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SECRET_KEY,{auth:{persistSession:false}});
 const t=name=>sb.from('qa_'+name);
-const ok=async query=>{const r=await query;if(r.error)throw r.error;return r.data};
-const count=async query=>{const r=await query;if(r.error)throw r.error;return r.count};
-// Supabase returns at most 1000 rows per request by default, so page through
+const ok=async q=>{const r=await q;if(r.error)throw r.error;return r.data};
+const count=async q=>{const r=await q;if(r.error)throw r.error;return r.count};
 const all=async make=>{const out=[];for(let i=0;;i+=1000){const d=await ok(make().range(i,i+999));out.push(...d);if(d.length<1000)return out}};
 const now=()=>{const [date,time]=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Manila'}).split(' ');return{date,time}};
+const rnd=()=>crypto.randomBytes(32).toString('hex');
+const hash=p=>{const salt=rnd();return salt+':'+crypto.scryptSync(String(p),salt,64).toString('hex')};
+const verify=(p,h)=>{try{const [salt,v]=h.split(':');const a=crypto.scryptSync(String(p),salt,64),b=Buffer.from(v,'hex');return a.length===b.length&&crypto.timingSafeEqual(a,b)}catch{return false}};
 const log=(actor,action)=>{const n=now();return ok(t('logs').insert({at:n.date+' '+n.time,actor,action}))};
-const rnd=()=>crypto.randomBytes(24).toString('hex');
-const scrypt=(p,salt=rnd())=>salt+':'+crypto.scryptSync(p,salt,32).toString('hex');
+const app=express();app.use(express.json({limit:'500kb'}));app.set('trust proxy',1);app.use(express.static(path.join(__dirname,'public')));
+const pages={portal:fs.readFileSync(path.join(__dirname,'views/portal.html'),'utf8'),participant:fs.readFileSync(path.join(__dirname,'views/participant.html'),'utf8')};
+app.get('/',(r,s)=>s.type('html').send(pages.participant));
+app.get(['/staff','/admin','/scan'],(r,s)=>s.type('html').send(pages.portal));
+app.get('/api/health',(r,s)=>s.json({ok:true}));
+const cookie=(r,k)=>(r.headers.cookie||'').match(new RegExp('(?:^|;\\s*)'+k+'=([a-f0-9]+)'))?.[1];
+const setCookie=(s,k,v)=>s.cookie(k,v,{httpOnly:true,sameSite:'strict',secure:!!process.env.VERCEL||process.env.NODE_ENV==='production',path:'/',maxAge:v?12*60*60*1000:0});
+const userGuard=async(r,s,next)=>{try{const token=cookie(r,'qa_session');r.user=token&&(await ok(t('users').select().eq('token',token)))[0];if(!r.user||!r.user.active)return s.status(401).json({error:'Please sign in again.'});next()}catch(e){next(e)}};
+const adminOnly=(r,s,next)=>r.user?.role==='admin'?next():s.status(403).json({error:'Administrator access required.'});
+const participantGuard=async(r,s,next)=>{try{const token=cookie(r,'qa_participant_session');r.participant=token&&(await ok(t('participant_accounts').select('id,person_id,email,token,active,qa_persons(id,uid,name,photo,active)').eq('token',token)))[0];if(!r.participant||!r.participant.active||!r.participant.qa_persons?.active)return s.status(401).json({error:'Please sign in again.'});next()}catch(e){next(e)}};
+const tries={};const limit=(r,s,next)=>{const key=r.ip||'unknown',x=tries[key]??={n:0,at:Date.now()};if(Date.now()-x.at>600000){x.n=0;x.at=Date.now()}if(++x.n>30)return s.status(429).json({error:'Too many attempts. Wait 10 minutes.'});next()};
+let ready;const seed=async()=>{const username=String(process.env.ADMIN_USERNAME||'admin').trim().toLowerCase(),password=process.env.ADMIN_PASSWORD;if(!password)throw Error('ADMIN_PASSWORD is not configured.');const old=(await ok(t('users').select('id,hash').eq('username',username)))[0];if(!old)await ok(t('users').insert({username,hash:hash(password),role:'admin',active:true}));};
+app.use('/api',async(r,s,next)=>{try{await(ready??=seed().catch(e=>{ready=null;throw e}));next()}catch(e){next(e)}});
 
-const app=express();app.use(express.json({limit:'500kb'}));app.set('trust proxy',1);
-app.use(express.static(path.join(__dirname,'public')));
-app.get('/',(r,s)=>s.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Attend</title><link rel="stylesheet" href="/style.css"><main><section class="card"><small>QR ATTEND</small><h1>Attendance System</h1><p>Choose where you want to go.</p><p><a class="btn primary" href="/admin">Admin Dashboard</a></p><p><a class="btn" href="/scan">Attendance Scanner</a></p></section></main>`));
-app.get(['/admin','/scan'],(r,s)=>s.type('html').send(pages[r.path.replace(/\/$/,'')]));
-const seed=async()=>{if(process.env.ADMIN_PASSWORD)await ok(t('admins').upsert({username:'admin',hash:scrypt(process.env.ADMIN_PASSWORD)},{onConflict:'username'}))};
-let ready;app.use('/api',async(r,s,next)=>{await(ready??=seed().catch(e=>{ready=null;throw e}));next()});
-const cookie=(r,k)=>(r.headers.cookie||'').match(new RegExp(k+'=([a-f0-9]+)'))?.[1];
-const setCookie=(s,k,v)=>s.cookie(k,v,{httpOnly:true,sameSite:'strict',secure:!!process.env.VERCEL||process.env.NODE_ENV==='production',maxAge:v?2592e6:0});
-const guard=(k,table)=>async(r,s,next)=>{const v=cookie(r,k);r.user=v&&(await ok(t(table).select().eq('token',v)))[0];
- if(!r.user||r.user.active===false)return s.status(401).json({error:'Please sign in'});next()};
-const admin=guard('admin','admins'),scanner=guard('scanner','scanners');
-const tries={};
-const limit=(r,s,next)=>{const x=tries[r.ip]??={n:0,at:Date.now()};if(Date.now()-x.at>6e5){x.n=0;x.at=Date.now()}
- ++x.n>30?s.status(429).json({error:'Too many attempts. Wait 10 minutes.'}):next()};
+// Staff and administrator authentication: one login, one session, permissions are checked server-side.
+app.post('/api/auth/login',limit,async(r,s)=>{const username=String(r.body.username||'').trim().toLowerCase(),password=String(r.body.password||'');const u=(await ok(t('users').select().eq('username',username)))[0];if(!u||!u.active||!verify(password,u.hash))return s.status(401).json({error:'Incorrect username or password.'});const token=rnd();await ok(t('users').update({token}).eq('id',u.id));setCookie(s,'qa_session',token);await log(u.username,'Signed in as '+u.role);s.json({role:u.role,username:u.username})});
+app.get('/api/auth/me',userGuard,(r,s)=>s.json({role:r.user.role,username:r.user.username}));
+app.post('/api/auth/logout',userGuard,async(r,s)=>{await ok(t('users').update({token:null}).eq('id',r.user.id));setCookie(s,'qa_session','');await log(r.user.username,'Signed out');s.json({})});
 
-app.post('/api/admin/login',limit,async(r,s)=>{const a=(await ok(t('admins').select().eq('username',String(r.body.username))))[0];
- if(!a||scrypt(String(r.body.password),a.hash.split(':')[0])!==a.hash)return s.status(401).json({error:'Wrong username or password'});
- const token=rnd();await ok(t('admins').update({token}).eq('id',a.id));setCookie(s,'admin',token);await log(a.username,'Signed in');s.json({})});
-app.post('/api/admin/logout',admin,async(r,s)=>{await ok(t('admins').update({token:null}).eq('id',r.user.id));setCookie(s,'admin','');s.json({})});
-const records=async r=>{const find=String(r.query.q||'').toLowerCase();
- const rows=await all(()=>{let x=t('attendance').select('id,date,time,status,scanner,qa_persons(uid,name)').order('id',{ascending:false});
-  if(r.query.from)x=x.gte('date',r.query.from);if(r.query.to)x=x.lte('date',r.query.to);return x});
- return rows.map(a=>({id:a.id,uid:a.qa_persons.uid,name:a.qa_persons.name,date:a.date,time:a.time,status:a.status,scanner:a.scanner})).filter(a=>(a.name+' '+a.uid).toLowerCase().includes(find))};
-app.get('/api/admin/data',admin,async(r,s)=>{const head={count:'exact',head:true};
- const [total,present,every,rec,persons,scanners,logs]=await Promise.all([
-  count(t('persons').select('*',head).eq('active',true)),
-  count(t('attendance').select('id,qa_persons!inner(active)',head).eq('date',now().date).eq('qa_persons.active',true)),
-  count(t('attendance').select('*',head)),records(r),
-  all(()=>t('persons').select('id,uid,name').eq('active',true).order('name').order('id')),
-  ok(t('scanners').select('id,name,active').order('name')),
-  ok(t('logs').select('at,actor,action').order('id',{ascending:false}).limit(50))]);
- s.json({stats:{'Registered persons':total,'Present today':present,'Absent today':total-present,'Total attendance':every},records:rec,persons,scanners,logs})});
-app.get('/api/admin/export.csv',admin,async(r,s)=>{const cell=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
- s.attachment('attendance.csv').send([['ID','Name','Date','Time','Status','Scanner'],...(await records(r)).map(({id,...x})=>Object.values(x))].map(x=>x.map(cell).join(',')).join('\r\n'))});
-app.post('/api/admin/persons',admin,async(r,s)=>{const name=String(r.body.name||'').trim(),photo=String(r.body.photo||'');
- if(!name)return s.status(400).json({error:'Enter a name'});
- const p=await ok(t('persons').insert({name,photo:photo.startsWith('data:image/jpeg;base64,')?photo:''}).select('id').single());
- await ok(t('qr_codes').insert({person_id:p.id,code:'QRA:'+rnd()}));await log('admin','Registered '+name);s.json({})});
-app.patch('/api/admin/persons/:id',admin,async(r,s)=>{const name=String(r.body.name||'').trim();if(name)await ok(t('persons').update({name}).eq('id',r.params.id));await log('admin','Renamed person '+r.params.id);s.json({})});
-app.delete('/api/admin/persons/:id',admin,async(r,s)=>{await ok(t('persons').update({active:false}).eq('id',r.params.id));await log('admin','Removed person '+r.params.id);s.json({})});
-app.get('/api/admin/persons/:id/qr',admin,async(r,s)=>{const c=(await ok(t('qr_codes').select('code').eq('person_id',r.params.id)))[0];if(!c)return s.sendStatus(404);s.type('png').send(await QR.toBuffer(c.code,{width:600,margin:2}))});
-app.delete('/api/admin/attendance/:id',admin,async(r,s)=>{await ok(t('attendance').delete().eq('id',r.params.id));await log('admin','Deleted attendance '+r.params.id);s.json({})});
-app.post('/api/admin/scanners',admin,async(r,s)=>{const name=String(r.body.name||'').trim();if(name){const {error}=await t('scanners').insert({name});if(error&&error.code!=='23505')throw error}await log('admin','Authorized '+name);s.json({})});
-app.post('/api/admin/scanners/:id/:action',admin,async(r,s)=>{const {id,action}=r.params,u=(await ok(t('scanners').select().eq('id',id)))[0];
- if(u&&['reset','toggle'].includes(action))await ok(t('scanners').update({token:null,active:action==='toggle'?!u.active:u.active}).eq('id',id));await log('admin',action+' scanner '+id);s.json({})});
+const attendanceRecords=async r=>{const find=String(r.query.q||'').toLowerCase();const rows=await all(()=>{let q=t('attendance').select('id,date,time,status,scanner,qa_persons(uid,name)').order('id',{ascending:false});if(r.query.from)q=q.gte('date',r.query.from);if(r.query.to)q=q.lte('date',r.query.to);return q});return rows.map(a=>({id:a.id,uid:a.qa_persons?.uid,name:a.qa_persons?.name,date:a.date,time:a.time,status:a.status,scanner:a.scanner})).filter(a=>(a.name+' '+a.uid).toLowerCase().includes(find))};
+app.get('/api/admin/data',userGuard,adminOnly,async(r,s)=>{const day=now().date;const [total,present,every,records,persons,staff,logs]=await Promise.all([count(t('persons').select('*',{count:'exact',head:true}).eq('active',true)),count(t('attendance').select('id,qa_persons!inner(active)',{count:'exact',head:true}).eq('date',day).eq('qa_persons.active',true)),count(t('attendance').select('*',{count:'exact',head:true})),attendanceRecords(r),all(()=>t('persons').select('id,uid,name,email,active').eq('active',true).order('name')),ok(t('users').select('id,username,role,active').order('role').order('username')),ok(t('logs').select('at,actor,action').order('id',{ascending:false}).limit(60))]);s.json({stats:{'Registered participants':total,'Present today':present,'Absent today':total-present,'Total attendance':every},records,persons,staff,logs})});
+app.get('/api/admin/export.csv',userGuard,adminOnly,async(r,s)=>{const cell=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=await attendanceRecords(r);s.attachment('attendance-report.csv').send([['ID','Name','Date','Time','Status','Scanner'],...rows.map(({id,...x})=>[x.uid,x.name,x.date,x.time,x.status,x.scanner])].map(row=>row.map(cell).join(',')).join('\r\n'))});
+app.post('/api/admin/staff',userGuard,adminOnly,async(r,s)=>{const username=String(r.body.username||'').trim().toLowerCase(),password=String(r.body.password||''),role=r.body.role==='admin'?'admin':'staff';if(!/^[a-z0-9._-]{3,32}$/.test(username))return s.status(400).json({error:'Username must be 3–32 characters using letters, numbers, dots, underscores or hyphens.'});if(password.length<8)return s.status(400).json({error:'Password must be at least 8 characters.'});await ok(t('users').insert({username,hash:hash(password),role,active:true}));await log(r.user.username,'Created '+role+' account '+username);s.json({})});
+app.patch('/api/admin/staff/:id',userGuard,adminOnly,async(r,s)=>{const u=(await ok(t('users').select('id,username,role').eq('id',r.params.id)))[0];if(!u)return s.sendStatus(404);if(u.id===r.user.id&&r.body.active===false)return s.status(400).json({error:'You cannot disable your own account.'});const patch={};if(typeof r.body.active==='boolean')patch.active=r.body.active;if(r.body.password){if(String(r.body.password).length<8)return s.status(400).json({error:'Password must be at least 8 characters.'});patch.hash=hash(r.body.password);patch.token=null}if(Object.keys(patch).length)await ok(t('users').update(patch).eq('id',u.id));await log(r.user.username,'Updated account '+u.username);s.json({})});
+app.post('/api/admin/persons',userGuard,adminOnly,async(r,s)=>{const name=String(r.body.name||'').trim(),email=String(r.body.email||'').trim().toLowerCase(),photo=String(r.body.photo||'');if(!name)return s.status(400).json({error:'Enter the participant name.'});const p=await ok(t('persons').insert({name,email:email||null,photo:photo.startsWith('data:image/jpeg;base64,')?photo:''}).select('id').single());await ok(t('qr_codes').insert({person_id:p.id,code:'QRA:'+rnd()}));await log(r.user.username,'Registered participant '+name);s.json({})});
+app.patch('/api/admin/persons/:id',userGuard,adminOnly,async(r,s)=>{const name=String(r.body.name||'').trim();if(name)await ok(t('persons').update({name}).eq('id',r.params.id));await log(r.user.username,'Renamed participant '+r.params.id);s.json({})});
+app.delete('/api/admin/persons/:id',userGuard,adminOnly,async(r,s)=>{await ok(t('persons').update({active:false}).eq('id',r.params.id));await log(r.user.username,'Deactivated participant '+r.params.id);s.json({})});
+app.get('/api/admin/persons/:id/qr',userGuard,adminOnly,async(r,s)=>{const c=(await ok(t('qr_codes').select('code').eq('person_id',r.params.id)))[0];if(!c)return s.sendStatus(404);s.type('png').send(await QR.toBuffer(c.code,{width:600,margin:2}))});
+app.delete('/api/admin/attendance/:id',userGuard,adminOnly,async(r,s)=>{await ok(t('attendance').delete().eq('id',r.params.id));await log(r.user.username,'Deleted attendance record '+r.params.id);s.json({})});
 
-app.post('/api/scan/login',limit,async(r,s)=>{const name=String(r.body.name||'').trim().slice(0,80);
- const u=(await ok(t('scanners').select().eq('active',true))).find(x=>x.name.toLowerCase()===name.toLowerCase());
- if(!u||u.token){await log(name,'Scanner sign-in refused');return s.status(403).json({error:u?'Already signed in on another device. Ask the admin to reset it.':'This name is not authorized. Ask the admin.'})}
- const token=rnd();await ok(t('scanners').update({token}).eq('id',u.id));setCookie(s,'scanner',token);await log(u.name,'Scanner signed in');s.json({})});
-app.post('/api/scan/logout',scanner,async(r,s)=>{await ok(t('scanners').update({token:null}).eq('id',r.user.id));setCookie(s,'scanner','');await log(r.user.name,'Signed out');s.json({})});
-app.get('/api/scan/me',scanner,async(r,s)=>{const rows=await ok(t('attendance').select('id,date,time,status,qa_persons(name)').order('id',{ascending:false}).limit(10));
- s.json({name:r.user.name,recent:rows.map(({qa_persons,...a})=>({...a,name:qa_persons.name}))})});
-app.post('/api/scan',scanner,async(r,s)=>{const c=(await ok(t('qr_codes').select('qa_persons(id,uid,name,photo,active)').eq('code',String(r.body.code||''))))[0],p=c?.qa_persons;
- if(!p?.active){await log(r.user.name,'Invalid QR code');return s.json({result:'INVALID QR CODE'})}
- const n=now(),{error}=await t('attendance').insert({person_id:p.id,...n,status:'Present',scanner:r.user.name});
- if(error&&error.code!=='23505')throw error;
- const a=await ok(t('attendance').select('date,time,status').eq('person_id',p.id).eq('date',n.date).single());
- await log(r.user.name,(error?'Duplicate scan: ':'Recorded ')+p.name);
- s.json({result:error?'ALREADY CHECKED IN':'ATTENDANCE SUCCESSFULLY RECORDED!',ok:!error,person:{name:p.name,uid:p.uid,photo:p.photo,...a}})});
-app.use((e,r,s,next)=>{console.error(e);s.status(500).json({error:'Server error. Try again.'})});
+// Staff and admins can scan. Only admins can manage records and accounts.
+app.get('/api/scan/me',userGuard,async(r,s)=>{const rows=await ok(t('attendance').select('id,date,time,status,qa_persons(name)').order('id',{ascending:false}).limit(12));s.json({username:r.user.username,role:r.user.role,recent:rows.map(({qa_persons,...a})=>({...a,name:qa_persons?.name||'Participant'}))})});
+app.post('/api/scan',userGuard,async(r,s)=>{const code=String(r.body.code||'');if(!code.startsWith('QRA:'))return s.json({result:'INVALID QR CODE'});const c=(await ok(t('qr_codes').select('qa_persons(id,uid,name,photo,active)').eq('code',code)))[0],p=c?.qa_persons;if(!p?.active){await log(r.user.username,'Scanned invalid or inactive QR');return s.json({result:'INVALID QR CODE'})}const n=now(),{error}=await t('attendance').insert({person_id:p.id,...n,status:'Present',scanner:r.user.username});if(error&&error.code!=='23505')throw error;const a=await ok(t('attendance').select('date,time,status').eq('person_id',p.id).eq('date',n.date).single());await log(r.user.username,(error?'Duplicate scan: ':'Recorded ')+p.name);s.json({result:error?'ALREADY CHECKED IN':'ATTENDANCE SUCCESSFULLY RECORDED!',ok:!error,person:{name:p.name,uid:p.uid,photo:p.photo,...a}})});
 
-module.exports=app;
-if(require.main===module)app.listen(process.env.PORT||3000,()=>console.log('QR Attend running'));
+// Participant self-registration and private attendance history.
+app.post('/api/participant/register',limit,async(r,s)=>{const name=String(r.body.name||'').trim(),email=String(r.body.email||'').trim().toLowerCase(),password=String(r.body.password||'');if(name.length<2)return s.status(400).json({error:'Enter your full name.'});if(!/^\S+@\S+\.\S+$/.test(email))return s.status(400).json({error:'Enter a valid email address.'});if(password.length<8)return s.status(400).json({error:'Password must be at least 8 characters.'});const person=await ok(t('persons').insert({name,email,active:true}).select('id,uid,name').single());const code='QRA:'+rnd();await ok(t('qr_codes').insert({person_id:person.id,code}));const account=await ok(t('participant_accounts').insert({person_id:person.id,email,hash:hash(password),active:true}).select('id').single());const token=rnd();await ok(t('participant_accounts').update({token}).eq('id',account.id));setCookie(s,'qa_participant_session',token);await log(email,'Self-registered participant '+name);s.json({person,code})});
+app.post('/api/participant/login',limit,async(r,s)=>{const email=String(r.body.email||'').trim().toLowerCase(),password=String(r.body.password||'');const a=(await ok(t('participant_accounts').select('id,person_id,email,hash,active,qa_persons(id,uid,name,active)').eq('email',email)))[0];if(!a||!a.active||!a.qa_persons?.active||!verify(password,a.hash))return s.status(401).json({error:'Incorrect email or password.'});const token=rnd();await ok(t('participant_accounts').update({token}).eq('id',a.id));setCookie(s,'qa_participant_session',token);s.json({})});
+app.get('/api/participant/me',participantGuard,async(r,s)=>{const p=r.participant.qa_persons;const qr=(await ok(t('qr_codes').select('code').eq('person_id',p.id)))[0];const history=await ok(t('attendance').select('date,time,status,scanner').eq('person_id',p.id).order('date',{ascending:false}).order('time',{ascending:false}).limit(100));s.json({person:{uid:p.uid,name:p.name,email:r.participant.email},code:qr?.code,history})});
+app.post('/api/participant/logout',participantGuard,async(r,s)=>{await ok(t('participant_accounts').update({token:null}).eq('id',r.participant.id));setCookie(s,'qa_participant_session','');s.json({})});
+app.get('/api/participant/qr.png',participantGuard,async(r,s)=>{const c=(await ok(t('qr_codes').select('code').eq('person_id',r.participant.person_id)))[0];if(!c)return s.sendStatus(404);s.type('png').send(await QR.toBuffer(c.code,{width:700,margin:2}))});
+
+app.use((e,r,s,next)=>{console.error(e);if(e.code==='23505')return s.status(409).json({error:'That username or email is already registered.'});s.status(500).json({error:'Server error. Check your Supabase setup and try again.'})});
+module.exports=app;if(require.main===module)app.listen(process.env.PORT||3000,()=>console.log('QR Attendance running'));
