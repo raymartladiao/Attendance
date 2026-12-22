@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>QR Attend Admin</title><link rel=stylesheet href=/style.css>
+<main id=login hidden><form class=card><h1>Admin sign in</h1><input name=username placeholder=Username required><input name=password type=password placeholder=Password required><button class=primary>Sign in</button><p class=bad></p></form></main>
+<div id=app hidden><header><b>QR ATTEND Admin</b><button id=out>Log out</button></header><main>
+<div id=stats class=grid></div>
+<section><h2>Attendance</h2><form id=filter><input name=q placeholder="Search name or ID"><input name=from type=date aria-label=From><input name=to type=date aria-label=To><button>Filter</button><a id=csv class=btn>Export CSV</a><button type=button onclick=print()>Save as PDF</button></form><div id=records></div></section>
+<section class=noprint><h2>Persons</h2><form id=person><input name=name placeholder="Full name" required><input name=file type=file accept=image/*><button class=primary>Register</button></form><div id=persons></div></section>
+<section class=noprint><h2>Authorized scanners</h2><form id=scanner><input name=name placeholder="Full name" required><button class=primary>Authorize</button></form><div id=scanners></div></section>
+<section class=noprint><h2>Activity log</h2><div id=logs></div></section></main></div>
+<script src=/common.js></script><script>
+let live;const params=()=>new URLSearchParams(new FormData($('#filter')));
+const btn=(label,url,method,ask)=>`<button data-url="${url}" data-m="${method}" data-ask="${ask||''}">${label}</button>`;
+async function load(){try{const d=await api('admin/data?'+params());$('#app').hidden=false;$('#login').hidden=true;
+ $('#stats').innerHTML=Object.entries(d.stats).map(([k,v])=>`<div class=card><small>${k}</small><b class=big>${v}</b></div>`).join('');
+ $('#records').innerHTML=table(['Name','ID','Date','Time','Status','Scanner',''],d.records.map(a=>[esc(a.name),a.uid,a.date,a.time,a.status,esc(a.scanner),btn('Delete','admin/attendance/'+a.id,'DELETE','Delete this record?')]));
+ $('#persons').innerHTML=table(['Name','ID','QR code',''],d.persons.map(p=>{const u=`/api/admin/persons/${p.id}/qr`;return[esc(p.name),p.uid,`<a class=btn href=${u} download="${p.uid}.png">Download</a><a class=btn target=_blank href=${u}>Open to print</a>`,`<button data-rename=${p.id}>Rename</button>`+btn('Remove','admin/persons/'+p.id,'DELETE','Remove this person?')]}));
+ $('#scanners').innerHTML=table(['Name','Access',''],d.scanners.map(x=>[esc(x.name),x.active?'Allowed':'Blocked',btn('Reset device',`admin/scanners/${x.id}/reset`,'POST')+btn(x.active?'Block':'Allow',`admin/scanners/${x.id}/toggle`,'POST')]));
+ $('#logs').innerHTML=table(['Time','Who','Action'],d.logs.map(l=>[l.at,esc(l.actor),esc(l.action)]));
+ $('#csv').href='/api/admin/export.csv?'+params();
+ if(!live)live=setInterval(()=>{if(!$('#app').hidden)load()},4000)
+}catch(e){if(e.status==401){$('#login').hidden=false;$('#app').hidden=true}}}
+const submit=(id,fn)=>$(id).onsubmit=async e=>{e.preventDefault();const f=e.target;try{await fn(Object.fromEntries(new FormData(f)),f);load()}catch(x){alert(x.message)}};
+submit('#login form',async b=>{await api('admin/login','POST',b)});
+submit('#filter',()=>{});
+submit('#scanner',async(b,f)=>{await api('admin/scanners','POST',b);f.reset()});
+submit('#person',async(b,f)=>{let photo='';if(b.file.size){const i=await createImageBitmap(b.file),c=document.createElement('canvas'),m=Math.min(i.width,i.height);c.width=c.height=300;c.getContext('2d').drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,300,300);photo=c.toDataURL('image/jpeg',.8)}await api('admin/persons','POST',{name:b.name,photo});f.reset()});
+document.onclick=async e=>{const d=e.target.dataset;if(d.rename){const name=prompt('New name');if(name)await api('admin/persons/'+d.rename,'PATCH',{name})}else if(d.url&&(!d.ask||confirm(d.ask)))await api(d.url,d.m);else return;load()};
+$('#out').onclick=async()=>{await api('admin/logout','POST');location.reload()};load();
+</script>

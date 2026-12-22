@@ -1,0 +1,35 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>QR Attend Checker</title><link rel=stylesheet href=/style.css>
+<main id=login hidden><form class=card><small>QR ATTEND</small><h1>Attendance checker</h1><input name=name placeholder="Full Name" required autocomplete=name><button class=primary>Continue</button><p class=bad></p></form></main>
+<div id=app hidden><header><div><b>QR ATTEND</b><br><small>ATTENDANCE CHECKER</small></div><div><span id=who></span> <button id=out>Logout</button></div></header><main>
+<section><small>01 / THE SCANNER</small><h1>Ready to check attendance?</h1><p>Position the person's QR code inside the camera frame to record attendance automatically.</p>
+<div class=cam><video playsinline muted></video><div class=frame></div></div><button id=start class=primary>Start Camera</button><button id=flip>Switch camera</button><button id=torch hidden>Flashlight</button><button id=stop>Stop Camera</button><p id=msg class=bad></p></section>
+<section><small>02 / SCAN RESULT</small><div id=result aria-live=assertive><p>Waiting for a QR code.</p></div></section>
+<section><small>03 / RECENTLY SCANNED</small><div id=recent></div><button id=clear>Clear Display</button></section></main></div>
+<script src=https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js></script><script src=/common.js></script><script>
+const video=$('video'),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+let stream,facing='environment',busy=false,last='',lastAt=0,torch=false,newest=0,run=0;
+async function load(){try{const d=await api('scan/me');$('#app').hidden=false;$('#login').hidden=true;$('#who').textContent=d.name;
+ newest=d.recent[0]?.id||0;const cut=+localStorage.cleared||0;
+ $('#recent').innerHTML=table(["Person's Name",'Time','Date','Status'],d.recent.filter(a=>a.id>cut).map(a=>[esc(a.name),a.time,a.date,a.status]))}
+ catch(e){if(e.status==401){stop();$('#app').hidden=true;$('#login').hidden=false}}}
+function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;$('#torch').hidden=true}
+async function start(){stop();const mine=run;$('#msg').textContent='';try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}});
+ if(mine!==run)return s.getTracks().forEach(t=>t.stop());stream=s;video.srcObject=s;await video.play();torch=false;$('#torch').hidden=!s.getVideoTracks()[0].getCapabilities?.().torch;tick(mine)}
+ catch{$('#msg').textContent='Camera unavailable. Allow camera access and open this page over HTTPS.'}}
+async function tick(mine){if(mine!==run)return;if(!busy&&video.videoWidth){canvas.width=video.videoWidth;canvas.height=video.videoHeight;ctx.drawImage(video,0,0);
+ const hit=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+ if(hit?.data&&(hit.data!==last||Date.now()-lastAt>5000))await send(hit.data);else if(hit?.data===last)lastAt=Date.now()}
+ setTimeout(()=>tick(mine),150)}
+async function send(code){busy=true;try{const d=await api('scan','POST',{code}),p=d.person;last=code;lastAt=Date.now();
+ $('#result').innerHTML=`<div class=pop><h2 class=${d.ok?'ok':'bad'}>${d.ok?'✓ ':''}${d.result}</h2>`+(p?`${p.photo?`<img src="${esc(p.photo)}" alt="">`:''}<h2>${esc(p.name)}</h2><p>ID: ${p.uid}<br>Date: ${p.date}<br>Time: ${p.time} (PHT)<br>Status: ${p.status}</p>`:'')+'</div>';
+ $('#msg').textContent='';navigator.vibrate?.(100);$('#result').scrollIntoView({behavior:'smooth',block:'nearest'});await load()}
+ catch(e){$('#msg').textContent='Not recorded. Check the connection and scan again.';if(e.status==401)await load()}
+ await new Promise(r=>setTimeout(r,1500));busy=false}
+$('#start').onclick=start;$('#stop').onclick=stop;
+$('#flip').onclick=()=>{facing=facing=='user'?'environment':'user';start()};
+$('#torch').onclick=()=>stream?.getVideoTracks()[0].applyConstraints({advanced:[{torch:torch=!torch}]});
+$('#clear').onclick=()=>{localStorage.cleared=newest;load()};
+$('#login form').onsubmit=async e=>{e.preventDefault();try{await api('scan/login','POST',{name:e.target.name.value});load()}catch(x){$('#login .bad').textContent=x.message}};
+$('#out').onclick=async()=>{await api('scan/logout','POST');stop();load()};
+setInterval(()=>{if(!$('#app').hidden)load()},5000);load();
+</script>
