@@ -17,3 +17,9 @@ A scanner name locks to the first device that signs in; "Reset device" frees it.
 2. In Vercel, add a new project and import the repository.
 3. Under Environment Variables add SUPABASE_URL, SUPABASE_SECRET_KEY and ADMIN_PASSWORD, then deploy.
 4. Open https://YOUR-APP.vercel.app/admin and /scan.
+
+
+## QR code display update
+After registering a person in Admin → Persons, their QR code is displayed directly in the Persons table. Use **Download QR** to save it or click the QR image to open it for printing. The home page (`/`) now links to the Admin Dashboard and Scanner.
+
+After uploading these updated files to GitHub, Vercel should deploy the new version automatically. Keep the existing Vercel environment variables. Run `supabase.sql` only if the `qa_` tables have not already been created.

@@ -14,6 +14,7 @@ const scrypt=(p,salt=rnd())=>salt+':'+crypto.scryptSync(p,salt,32).toString('hex
 
 const app=express();app.use(express.json({limit:'500kb'}));app.set('trust proxy',1);
 app.use(express.static(path.join(__dirname,'public')));
+app.get('/',(r,s)=>s.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Attend</title><link rel="stylesheet" href="/style.css"><main><section class="card"><small>QR ATTEND</small><h1>Attendance System</h1><p>Choose where you want to go.</p><p><a class="btn primary" href="/admin">Admin Dashboard</a></p><p><a class="btn" href="/scan">Attendance Scanner</a></p></section></main>`));
 app.get(['/admin','/scan'],(r,s)=>s.type('html').send(pages[r.path.replace(/\/$/,'')]));
 const seed=async()=>{if(process.env.ADMIN_PASSWORD)await ok(t('admins').upsert({username:'admin',hash:scrypt(process.env.ADMIN_PASSWORD)},{onConflict:'username'}))};
 let ready;app.use('/api',async(r,s,next)=>{await(ready??=seed().catch(e=>{ready=null;throw e}));next()});
