@@ -13,7 +13,7 @@ const rnd=()=>crypto.randomBytes(24).toString('hex');
 const scrypt=(p,salt=rnd())=>salt+':'+crypto.scryptSync(p,salt,32).toString('hex');
 
 const app=express();app.use(express.json({limit:'500kb'}));app.set('trust proxy',1);
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname,'public')));
 app.get(['/admin','/scan'],(r,s)=>s.type('html').send(pages[r.path.replace(/\/$/,'')]));
 const seed=async()=>{if(process.env.ADMIN_PASSWORD)await ok(t('admins').upsert({username:'admin',hash:scrypt(process.env.ADMIN_PASSWORD)},{onConflict:'username'}))};
 let ready;app.use('/api',async(r,s,next)=>{await(ready??=seed().catch(e=>{ready=null;throw e}));next()});
