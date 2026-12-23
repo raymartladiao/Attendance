@@ -83,3 +83,27 @@ body{padding-bottom:110px}
 .btn.theme-toggle{bottom:32px}
 body{padding-bottom:80px}
 @media print{body{padding:0}}
+/* Fit every screen: grid columns may shrink below their content */
+.public-main,.account-panel,.participant-grid>*,.scanner-grid>*,.content,.view,.panel{min-width:0;max-width:100%}
+.table-wrap,.history-card{overflow-x:auto}
+.btn{white-space:nowrap}.btn.full{white-space:normal}
+h1,h2{overflow-wrap:anywhere}
+@media(max-width:600px){
+ html,body{overflow-x:hidden}
+ .participant-grid,.auth-grid,.auth-grid.single{grid-template-columns:minmax(0,1fr)}
+ .public-main{padding:16px 10px}
+ .account-panel{padding:14px 10px}
+ .qr-card,.history-card{padding:14px 10px}
+ .public-header{padding:0 12px}
+ table{white-space:normal;font-size:.72rem}
+ td,th{padding:9px 4px;overflow-wrap:anywhere;vertical-align:top}
+ th{font-size:.56rem;letter-spacing:0}
+ #view-dashboard table,#view-participants table,#view-accounts table,#view-activity table{white-space:nowrap}
+}
+/* Phone and tablet menu: equal buttons, never stretched */
+@media(max-width:900px){
+ .shell{align-content:start;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr)}
+ .sidebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:60px;align-content:start;gap:8px;padding:10px;overflow:visible}
+ .sidebar .nav{flex-direction:column;justify-content:center;align-items:center;gap:4px;height:100%;padding:6px 2px;font-size:.72rem;line-height:1.15;white-space:normal;text-align:center;border:1px solid var(--line)}
+}
+@media(max-width:600px){#view-scanner .camera{aspect-ratio:1}}
