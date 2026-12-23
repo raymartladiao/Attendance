@@ -59,3 +59,19 @@ body{padding-bottom:110px}
 .icon{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px currentColor);vertical-align:-.25em}
 .btn .icon{margin-right:2px}
 .credit b{width:7px;height:7px;align-self:center;transform:rotate(45deg);background:#00E5FF;box-shadow:0 0 10px #00E5FF;animation:none}
+#result:not(.show){display:none!important}
+#result.show{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;margin:0;background:#000000b3;backdrop-filter:blur(8px)}
+#result.show>*{width:min(420px,100%);max-height:85vh;overflow:auto;background:var(--bg);border:1px solid var(--cyan);border-radius:20px;box-shadow:0 0 40px #00e5ff55;animation:rise .25s ease}
+.scanner-grid{grid-template-columns:minmax(0,720px);justify-content:center}
+#view-scanner :is(.page-heading .eyebrow,.page-heading .muted,.live-indicator,.section-head,.camera-hint),.scan-frame:before,.scan-frame:after,.scan-frame i{display:none}
+#view-scanner .camera{border:0;box-shadow:none;background:#05070d;aspect-ratio:4/3;min-height:0;width:100%}
+#view-scanner .camera video{width:100%;height:100%;max-height:none}
+.scan-frame{border:1px solid #ffffffaa;box-shadow:none;width:min(62%,260px)}
+.table-wrap,#recent{overflow-x:auto}
+@media(max-width:600px){
+ .form-row{display:grid;grid-template-columns:1fr}
+ .camera-controls{display:grid;grid-template-columns:1fr 1fr}
+ .panel{padding:14px}input,select{width:100%;min-width:0;font-size:16px}
+ .btn.theme-toggle{font-size:.75rem;padding:8px 10px}
+ #view-scanner .camera{aspect-ratio:3/4}
+}
