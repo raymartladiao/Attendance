@@ -46,3 +46,6 @@ For local development, use Node.js 22.9 or newer, run `npm install`, set the sam
 - Enable HTTPS in production (Vercel provides it). Camera access requires HTTPS.
 - Participant self-registration is public. If registration should be restricted to an event, add an invitation code or approval workflow before publishing the link.
 - Back up your Supabase database before applying schema changes to a live system.
+
+## Events
+Run `events.sql` once after `supabase.sql`. Staff and admins create events under Events, pick one on the scanner, and print the results.
