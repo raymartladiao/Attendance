@@ -75,3 +75,11 @@ body{padding-bottom:110px}
  .btn.theme-toggle{font-size:.75rem;padding:8px 10px}
  #view-scanner .camera{aspect-ratio:3/4}
 }
+/* Half-size credit strip */
+.credit{padding:4px 0;box-shadow:0 -2px 9px #00e5ff33}
+.credit span,.credit b{margin-right:30px}
+.credit span{font-size:.5rem;letter-spacing:.12em}
+.credit b{width:4px;height:4px}
+.btn.theme-toggle{bottom:32px}
+body{padding-bottom:80px}
+@media print{body{padding:0}}
