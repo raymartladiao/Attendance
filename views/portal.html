@@ -14,7 +14,12 @@ const api=async(url,method='GET',body)=>{const r=await fetch('/api/'+url,{method
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const table=(heads,rows)=>rows.length?`<table><thead><tr>${heads.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'<p class="empty-note">No records found.</p>';
 function showView(v){document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='view-'+v);document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===v));if(v==='dashboard'||v==='participants'||v==='accounts'||v==='activity')loadAdmin()}
-async function boot(){try{const me=await api('auth/me');role=me.role;username=me.username;$('#login').hidden=true;$('#portal').hidden=false;$('#identity').textContent=username+' · '+role.toUpperCase();document.querySelectorAll('.admin-nav').forEach(x=>x.hidden=role!=='admin');showView('scanner');loadScanner();loadEvents();if(refreshTimer)clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(!$('#portal').hidden){loadScanner();loadEvents();if(!$('#view-dashboard').hidden||!$('#view-activity').hidden)loadAdmin()}},7000)}catch{$('#login').hidden=false;$('#portal').hidden=true}}
+async function boot(){try{const me=await api('auth/me');role=me.role;username=me.username;$('#login').hidden=true;$('#portal').hidden=false;$('#identity').textContent=username+' · '+role.toUpperCase();document.querySelectorAll('.admin-nav').forEach(x=>x.hidden=role!=='admin');const panel=location.pathname.replace(/\/+$/,'');
+if(panel==='/admin'&&role!=='admin'){location.replace('/scan');return}
+if(panel==='/scan')document.querySelectorAll('.admin-nav').forEach(x=>x.hidden=true);
+if(panel==='/admin')document.querySelector('.nav[data-view="scanner"]').hidden=true;
+document.querySelector('.topbar .brand').href=panel||'/staff';
+showView(panel==='/admin'?'dashboard':'scanner');loadScanner();loadEvents();if(refreshTimer)clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(!$('#portal').hidden){loadScanner();loadEvents();if(!$('#view-dashboard').hidden||!$('#view-activity').hidden)loadAdmin()}},7000)}catch{$('#login').hidden=false;$('#portal').hidden=true}}
 $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginError').textContent='';const f=new FormData(e.target);try{await api('auth/login','POST',{username:f.get('username'),password:f.get('password')});e.target.reset();await boot()}catch(x){$('#loginError').textContent=x.message}};
 $('#logout').onclick=async()=>{stopCamera();await api('auth/logout','POST');location.reload()};document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>showView(b.dataset.view));
 async function loadScanner(){try{const d=await api('scan/me');latest=d.recent[0]?.id||latest;const cut=Number(sessionStorage.getItem('recentCut')||0);$('#recent').innerHTML=table(['Participant','Date','Time','Status'],d.recent.filter(x=>x.id>cut).map(x=>[esc(x.name),x.date,x.time,x.status]));}catch(e){if(/sign in/i.test(e.message))boot()}}
@@ -41,5 +46,7 @@ g.font='bold 30px Arial';g.fillText(r.event.name,30,50,940);g.font='20px Arial';
 g.font='bold 18px Arial';['ID','Name','Status'].forEach((h,i)=>g.fillText(h,[30,200,760][i],130));g.fillRect(30,142,940,2);g.font='18px Arial';
 part.forEach((row,y)=>row.forEach((v,i)=>g.fillText(v,[30,200,760][i],170+y*32,[150,540,210][i])));
 const blob=await new Promise(done=>c.toBlob(done,'image/png'));save(blob,fileName(r)+(pages>1?'-'+(n+1):'')+'.png')}}
+const kind={'/admin':'Admin Panel','/scan':'Attendance Checker'}[location.pathname.replace(/\/+$/,'')];
+if(kind){document.title=kind+' | QR Attend';$('#loginForm h1').textContent=kind;$('.topbar .brand small').textContent=kind.toUpperCase()}
 boot();
 </script><script src="/circuit.js"></script></body></html>

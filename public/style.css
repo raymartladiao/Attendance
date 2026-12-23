@@ -32,3 +32,4 @@ td,th{border-color:#ffffff14}th{color:var(--muted)}tbody tr:hover{background:#00
 @keyframes pulse{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}@keyframes flow{to{background-position:300%}}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @media print{.circuit{display:none}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.circuit .pulse{display:none}html{scroll-behavior:auto}}
+[hidden]{display:none!important}
