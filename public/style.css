@@ -37,7 +37,7 @@ td,th{border-color:#ffffff14}th{color:var(--muted)}tbody tr:hover{background:#00
 body{padding-bottom:46px}
 .credit{position:fixed;left:0;right:0;bottom:0;z-index:20;overflow:hidden;padding:11px 0;background:#05070de6;border-top:1px solid #00E5FF;box-shadow:0 -4px 18px #00e5ff33}
 .credit div{display:flex;width:max-content;animation:slide 30s linear infinite}
-.credit span,.credit b{margin-right:60px;white-space:nowrap;text-transform:uppercase;font-size:.75rem;font-weight:700;letter-spacing:.14em;color:transparent;background:linear-gradient(90deg,#00E5FF,#0066FF,#8B5CF6,#FF1744,#00E5FF) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 3s linear infinite}
+.credit span,.credit b{margin-right:60px;white-space:nowrap;text-transform:uppercase;font-size:.75rem;font-weight:700;letter-spacing:.14em;color:transparent;background:linear-gradient(90deg,#00E5FF,#0066FF,#8B5CF6,#00E5FF) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 3s linear infinite}
 @keyframes slide{to{transform:translateX(-50%)}}@keyframes shine{to{background-position:-200% 0}}
 @media print{.credit{display:none}body{padding:0}}
 .btn.theme-toggle{position:fixed;right:14px;bottom:56px;z-index:21;background:#0d1224;color:#fff;border-color:#00E5FF}

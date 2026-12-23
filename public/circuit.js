@@ -17,8 +17,8 @@ document.querySelectorAll('input[type=password]').forEach(input=>{
 });
 
 // Moving credit strip
-const half='<span>Created by Raymart Dela Cruz Ladiao</span><b></b>'.repeat(8);
-document.body.insertAdjacentHTML('beforeend',`<div class="credit noprint" role="img" aria-label="Created by Raymart Dela Cruz Ladiao"><div aria-hidden="true">${half}${half}</div></div>`);
+const half='<span>Design and Developed by Raymart Dela Cruz Ladiao</span><b></b>'.repeat(8);
+document.body.insertAdjacentHTML('beforeend',`<div class="credit noprint" role="img" aria-label="Design and Developed by Raymart Dela Cruz Ladiao"><div aria-hidden="true">${half}${half}</div></div>`);
 
 // Dark / light mode button
 (()=>{const root=document.documentElement,b=document.createElement('button');b.type='button';b.className='btn theme-toggle noprint';
