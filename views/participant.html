@@ -6,4 +6,4 @@ async function load(){try{const d=await api('participant/me');$('#welcome').hidd
 $('#register').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);$('#registerError').textContent='';try{await api('participant/register','POST',Object.fromEntries(f));await load()}catch(x){$('#registerError').textContent=x.message}};$('#login').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);$('#loginError').textContent='';try{await api('participant/login','POST',Object.fromEntries(f));await load()}catch(x){$('#loginError').textContent=x.message}};$('#participantLogout').onclick=async()=>{await api('participant/logout','POST');location.reload()};load();
 const pick=()=>{const tab=location.hash==='#registered'?'registered':'new';for(const id of ['new','registered']){$('#panel-'+id).hidden=id!==tab;document.querySelector(`.tabs a[href="#${id}"]`).className='btn '+(id===tab?'primary':'ghost')}};
 addEventListener('hashchange',pick);pick();
-</script></main><script src="/circuit.js"></script></body></html>
+</script></main><script src="/features.js"></script><script src="/circuit.js"></script></body></html>

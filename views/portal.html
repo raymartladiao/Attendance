@@ -50,4 +50,4 @@ const blob=await new Promise(done=>c.toBlob(done,'image/png'));save(blob,fileNam
 const kind={'/admin':'Admin Panel','/scan':'Attendance Checker'}[location.pathname.replace(/\/+$/,'')];
 if(kind){document.title=kind+' | QR Attend';$('#loginForm h1').textContent=kind;$('.topbar .brand small').textContent=kind.toUpperCase()}
 boot();
-</script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script><script src="/qrsheet.js"></script><script src="/circuit.js"></script></body></html>
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script><script src="/qrsheet.js"></script><script src="/features.js"></script><script src="/circuit.js"></script></body></html>
