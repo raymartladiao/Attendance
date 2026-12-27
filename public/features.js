@@ -5,8 +5,16 @@ if($('#eventPick')){
   add($('.camera-controls'),'afterend',`<div id="headcount"><p id="countText" class="muted">No event selected</p><progress id="countBar" value="0" max="1" style="width:100%"></progress></div>
   <form id="manual" class="form-row"><input name="uid" list="absentList" placeholder="Manual check-in: name or ID" required autocomplete="off"><datalist id="absentList"></datalist><button class="btn secondary">Check in</button></form><p id="manualMessage" class="muted small" aria-live="polite"></p>
   <button id="sound" type="button" class="text-btn"></button>`);
+  // Camera turns on by itself on the scanner page and off when you leave it.
+  for(const id of ['start','flip','stop'])$('#'+id).hidden=true;
+  let cameraOn=false;
+  const auto=()=>{const want=!$('#portal').hidden&&!$('#view-scanner').hidden;if(want===cameraOn)return;cameraOn=want;want?startCamera():stopCamera()};
+  for(const el of [$('#portal'),$('#view-scanner')])new MutationObserver(auto).observe(el,{attributes:true,attributeFilter:['hidden']});
+  $('.camera').onclick=()=>{if(cameraOn&&!stream)startCamera()}; // retry if access was blocked
+  auto();
   async function refresh(){
     const id=$('#eventPick').value;
+    $('#headcount').hidden=!id;
     if($('#portal').hidden||$('#view-scanner').hidden)return;
     if(!id){$('#countText').textContent='No event selected';$('#countBar').value=0;$('#absentList').innerHTML='';return}
     try{const r=await api('events/'+id+'/report');if($('#eventPick').value!==id)return;
@@ -27,9 +35,5 @@ if($('#eventPick')){
   new MutationObserver(()=>{const s=$('#result .result-symbol');if(s){beep(s.classList.contains('success')?880:220);refresh()}}).observe($('#result'),{childList:true});
   $('#eventPick').addEventListener('change',refresh);
   setInterval(refresh,7000);setTimeout(refresh,1500);
-}
-if($('#account')){
-  add($('.qr-card'),'beforeend',`<details><summary>Change password</summary><form id="changePass"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label><label>New password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label><button class="btn secondary full">Save password</button><p id="passMessage" class="muted small" aria-live="polite"></p></form></details>`);
-  $('#changePass').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('participant/password','POST',Object.fromEntries(new FormData(f)));f.reset();$('#passMessage').textContent='Password updated.'}catch(x){$('#passMessage').textContent=x.message}};
 }
 })();
