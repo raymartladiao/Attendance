@@ -17,7 +17,7 @@ document.querySelectorAll('input[type=password]').forEach(input=>{
 });
 
 // Moving credit strip
-const half='<span>Design and Developed by Raymart Dela Cruz Ladiao</span><b></b>'.repeat(8);
+const half='<span>Design and Developed by Raymart Dela Cruz Ladiao</span><b></b>'.repeat(20);
 document.body.insertAdjacentHTML('beforeend',`<div class="credit noprint" role="img" aria-label="Design and Developed by Raymart Dela Cruz Ladiao"><div aria-hidden="true">${half}${half}</div></div>`);
 
 // Dark / light mode button

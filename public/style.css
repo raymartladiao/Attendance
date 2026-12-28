@@ -107,3 +107,9 @@ h1,h2{overflow-wrap:anywhere}
  .sidebar .nav{flex-direction:column;justify-content:center;align-items:center;gap:4px;height:100%;padding:6px 2px;font-size:.72rem;line-height:1.15;white-space:normal;text-align:center;border:1px solid var(--line)}
 }
 @media(max-width:600px){#view-scanner .camera{aspect-ratio:1}}
+/* Credit strip at half of the previous size */
+.credit{padding:2px 0;box-shadow:0 -1px 5px #00e5ff33}
+.credit span,.credit b{margin-right:15px}
+.credit span{font-size:.25rem;line-height:1.4}
+.credit b{width:2px;height:2px}
+.btn.theme-toggle{bottom:20px}
